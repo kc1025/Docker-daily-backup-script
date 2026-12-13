@@ -33,6 +33,7 @@ case "$MODE" in
     ;;
 esac
 
+[ -d "$SOURCE_BASE" ] || { echo "❌ 找不到來源目錄 $SOURCE_BASE，未執行任何備份" >&2; exit 1; }
 mkdir -p "$BACKUP_DIR" || { echo "❌ 無法建立備份目錄 $BACKUP_DIR" >&2; exit 1; }
 
 # 鎖：避免排程重疊或手動重跑同時打包
@@ -73,6 +74,11 @@ for folder in $TARGET_CANDIDATES; do
   case " $EXCLUDE_DIRS " in *" $folder "*) continue ;; esac
   case " $FINAL_FOLDERS " in *" $folder "*) ;; *) FINAL_FOLDERS="$FINAL_FOLDERS $folder" ;; esac
 done
+
+if [ -z "$FINAL_FOLDERS" ]; then
+  echo "❌ 來源目錄 $SOURCE_BASE 內沒有可備份的資料夾，未執行任何備份" >&2
+  exit 1
+fi
 
 echo ">>> 偵測到需備份的實體資料夾清單:"
 for f in $FINAL_FOLDERS; do echo "    - $f"; done
@@ -156,5 +162,10 @@ echo "=================================================="
 echo "    備份結束：成功 ${OK_COUNT} 項，失敗 ${FAIL_COUNT} 項（模式：${MODE}）"
 echo "=================================================="
 
+# 全部跳過（例如都超過容量上限）等於沒有備份，必須讓排程器告警
+if [ "$OK_COUNT" -eq 0 ]; then
+  echo "❌ 本次沒有任何備份成功（成功 0 項），請檢查來源與容量上限設定" >&2
+  exit 1
+fi
 [ "$FAIL_COUNT" -eq 0 ] || exit 1
 exit 0
